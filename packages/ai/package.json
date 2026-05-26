@@ -1,0 +1,13 @@
+{
+  "name": "@repo/ai",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@repo/database": "*",
+    "ioredis": "^5.4.1",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

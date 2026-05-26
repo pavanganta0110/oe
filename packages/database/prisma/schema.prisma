@@ -1,0 +1,367 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =======================
+// TENANT & CORE
+// =======================
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  subdomain String   @unique
+  logoUrl   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  events        Event[]
+  ministries    Ministry[]
+  posts         Post[]
+  donations     Donation[]
+  businesses    Business[]
+  aiMemories    AiMemory[]
+  channels      Channel[]
+  workflows     Workflow[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  campuses      Campus[]
+}
+
+enum Role {
+  SUPER_ADMIN
+  CHURCH_ADMIN
+  EXECUTIVE_PASTOR
+  PASTOR
+  CARE_PASTOR
+  STAFF
+  FINANCE_STAFF
+  COMMUNICATIONS_MANAGER
+  MINISTRY_LEADER
+  SMALL_GROUP_LEADER
+  VOLUNTEER
+  MEMBER
+  GUEST
+}
+
+model User {
+  id           String  @id @default(cuid())
+  tenantId     String
+  tenant       Tenant  @relation(fields: [tenantId], references: [id])
+  email        String  @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  avatarUrl    String?
+  role         Role    @default(MEMBER)
+
+  // CRM Data
+  phone     String?
+  address   String?
+  familyId  String?
+  lifecycle String  @default("NEW") // e.g., NEW, REGULAR, LAPSED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  posts         Post[]
+  comments      Comment[]
+  reactions     Reaction[]
+  donations     Donation[]
+  eventRsvps    EventRsvp[]
+  memberships   MinistryMember[]
+  messages      Message[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  campusId      String?
+  campus        Campus?        @relation(fields: [campusId], references: [id])
+  temporaryRoles TemporaryRole[]
+}
+
+// =======================
+// MINISTRIES & GROUPS
+// =======================
+model Ministry {
+  id          String  @id @default(cuid())
+  tenantId    String
+  tenant      Tenant  @relation(fields: [tenantId], references: [id])
+  name        String
+  description String?
+
+  members MinistryMember[]
+  temporaryRoles TemporaryRole[]
+}
+
+model MinistryMember {
+  id         String  @id @default(cuid())
+  userId     String
+  ministryId String
+  isLeader   Boolean @default(false)
+
+  user     User     @relation(fields: [userId], references: [id])
+  ministry Ministry @relation(fields: [ministryId], references: [id])
+}
+
+// =======================
+// EVENTS
+// =======================
+model Event {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  title       String
+  description String?
+  startTime   DateTime
+  endTime     DateTime
+  location    String?
+
+  rsvps EventRsvp[]
+}
+
+model EventRsvp {
+  id      String @id @default(cuid())
+  eventId String
+  userId  String
+  status  String @default("GOING") // GOING, MAYBE, DECLINED
+
+  event Event @relation(fields: [eventId], references: [id])
+  user  User  @relation(fields: [userId], references: [id])
+}
+
+// =======================
+// SOCIAL FEED
+// =======================
+model Post {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  content   String
+  mediaUrls String[]
+  createdAt DateTime @default(now())
+
+  comments  Comment[]
+  reactions Reaction[]
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id])
+  author User @relation(fields: [authorId], references: [id])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  type      String // LIKE, LOVE, PRAY, AMEN
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([postId, userId])
+}
+
+// =======================
+// MESSAGING
+// =======================
+model Channel {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String? // Null for DMs
+  type      String // DIRECT, GROUP, MINISTRY
+  createdAt DateTime @default(now())
+
+  messages Message[]
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  channelId String
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+
+  channel Channel @relation(fields: [channelId], references: [id])
+  author  User    @relation(fields: [authorId], references: [id])
+}
+
+// =======================
+// BUSINESS DIRECTORY
+// =======================
+model Business {
+  id          String  @id @default(cuid())
+  tenantId    String
+  tenant      Tenant  @relation(fields: [tenantId], references: [id])
+  name        String
+  category    String
+  description String?
+  website     String?
+  ownerId     String
+}
+
+// =======================
+// DONATIONS
+// =======================
+model Donation {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  amount    Float
+  currency  String   @default("USD")
+  status    String   @default("COMPLETED")
+  stripeId  String?
+  createdAt DateTime @default(now())
+}
+
+// =======================
+// WORKFLOWS & AUTOMATION
+// =======================
+model Workflow {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  trigger   String // E.g., NEW_MEMBER, DONATION_RECEIVED
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// =======================
+// NOTIFICATIONS & AUDIT
+// =======================
+model Notification {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String
+  content   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String // E.g., CREATED_EVENT, DELETED_USER
+  details   String? // JSON string
+  createdAt DateTime @default(now())
+}
+
+// =======================
+// AI MEMORY & VECTOR SEARCH
+// =======================
+model AiMemory {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  content  String
+  type     String // e.g., SERMON_NOTE, MEMBER_PREFERENCE, WORKFLOW_RULE
+  // vector embedding column to be added via raw SQL for pgvector
+}
+
+// Unified memory node for all scopes
+model MemoryNode {
+  id               String   @id @default(uuid())
+  tenantId         String
+  scopeType        String
+  scopeId          String?
+  memoryType       String
+  content          Json
+
+  metadata         Json?
+
+  importanceScore  Float    @default(0)
+  engagementScore  Float    @default(0)
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([scopeType, scopeId])
+  @@index([memoryType])
+}
+
+// Interaction tracking for scoring engine
+model InteractionEvent {
+  id                String   @id @default(uuid())
+  tenantId          String
+
+  sourceUserId      String
+
+  targetType        String
+  targetId          String
+
+  interaction       String
+
+  weight            Float    @default(1)
+
+  metadata          Json?
+
+  createdAt         DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([sourceUserId])
+  @@index([targetType, targetId])
+  @@index([interaction])
+}
+
+// =======================
+// ENTERPRISE RBAC & SCOPING
+// =======================
+model Campus {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users          User[]
+  temporaryRoles TemporaryRole[]
+}
+
+model TemporaryRole {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id])
+  role             Role
+  expiresAt        DateTime
+  campusId         String?
+  campus           Campus?  @relation(fields: [campusId], references: [id])
+  ministryId       String?
+  ministry         Ministry? @relation(fields: [ministryId], references: [id])
+  assignedByUserId String
+  createdAt        DateTime @default(now())
+}
+
+model RoleDelegation {
+  id             String   @id @default(cuid())
+  fromUserId     String
+  toUserId       String
+  role           Role
+  scope          String   // e.g. "ALL", "CAMPUS:campus_id", "MINISTRY:ministry_id"
+  expiresAt      DateTime
+  audited        Boolean  @default(true)
+  createdAt      DateTime @default(now())
+}
